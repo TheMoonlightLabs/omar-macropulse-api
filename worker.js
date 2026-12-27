@@ -165,39 +165,46 @@ async function handleCrypto() {
 }
 
 async function handleMacro() {
-  const url =
+  const treasuryUrl =
     "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=15";
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!res.ok) {
-    return {
-      ok: false,
-      source: "us_treasury_fiscaldata",
-      timestamp_utc: new Date().toISOString(),
-      error: `HTTP ${res.status}`,
-      series: {},
-      yield_curve: { spread_2s10s: null, regime: "UNKNOWN" },
+  const fxUrl = "https://api.frankfurter.dev/v1/latest?from=USD&to=EUR,JPY,GBP,CHF";
+
+  const [tRes, fxRes] = await Promise.all([
+    fetch(treasuryUrl, { headers: { Accept: "application/json", "User-Agent": SEC_USER_AGENT } }).catch(() => null),
+    fetch(fxUrl, { headers: { Accept: "application/json" } }).catch(() => null),
+  ]);
+
+  let treasury = null;
+  let curve = { spread_2s10s: null, regime: "UNKNOWN" };
+  if (tRes && tRes.ok) {
+    const json = await tRes.json();
+    const rows = Array.isArray(json?.data) ? json.data : [];
+    const latestDate = rows[0]?.record_date || null;
+    const pick = (desc) => {
+      const r = rows.find((x) => x.record_date === latestDate && x.security_desc === desc);
+      return r ? { date: r.record_date, value: Number(r.avg_interest_rate_amt) } : { date: latestDate, value: null };
     };
+    const bills = pick("Treasury Bills");
+    const notes = pick("Treasury Notes");
+    const bonds = pick("Treasury Bonds");
+    const tips = pick("Treasury Inflation-Protected Securities (TIPS)");
+    const frn = pick("Treasury Floating Rate Notes (FRN)");
+    treasury = { record_date: latestDate, bills, notes, bonds, tips, frn };
+    curve = classifyYieldCurve(bonds.value, bills.value);
   }
-  const json = await res.json();
-  const rows = Array.isArray(json?.data) ? json.data : [];
-  const latestDate = rows[0]?.record_date || null;
-  const pick = (desc) => {
-    const r = rows.find((x) => x.record_date === latestDate && x.security_desc === desc);
-    return r ? { date: r.record_date, value: Number(r.avg_interest_rate_amt) } : { date: latestDate, value: null };
-  };
-  const bills = pick("Treasury Bills");
-  const notes = pick("Treasury Notes");
-  const bonds = pick("Treasury Bonds");
-  const tips = pick("Treasury Inflation-Protected Securities (TIPS)");
-  const frn = pick("Treasury Floating Rate Notes (FRN)");
-  const total_marketable = pick("Total Marketable");
-  const curve = classifyYieldCurve(bonds.value, bills.value);
+
+  let fx = null;
+  if (fxRes && fxRes.ok) {
+    const fxJson = await fxRes.json();
+    fx = { source: "ecb_frankfurter", date: fxJson.date || null, base: fxJson.base || "USD", rates: fxJson.rates || {} };
+  }
+
   return {
-    ok: true,
-    source: "us_treasury_fiscaldata",
+    ok: Boolean(treasury || fx),
+    sources: [treasury ? "us_treasury_fiscaldata" : null, fx ? "ecb_frankfurter_fx" : null].filter(Boolean),
     timestamp_utc: new Date().toISOString(),
-    record_date: latestDate,
-    series: { bills, notes, bonds, tips, frn, total_marketable },
+    treasury,
+    fx,
     yield_curve: curve,
   };
 }
@@ -280,8 +287,8 @@ export default {
         return jsonResponse({
           ok: true,
           service: "macropulse",
-          version: "0.1.1",
-          sources: ["coinbase", "us_treasury_fiscaldata", "sec_edgar"],
+          version: "0.1.2",
+          sources: ["coinbase", "ecb_frankfurter_fx", "us_treasury_fiscaldata", "sec_edgar"],
           endpoints: ["/health", "/openapi.json", "/v1/crypto", "/v1/macro", "/v1/sec?cik=0000320193", "/v1/snapshot", "/v1/forecast"],
         });
       }
@@ -308,10 +315,10 @@ export default {
         const payload = {
           ok: true,
           service: "macropulse",
-          version: "0.1.1",
+          version: "0.1.2",
           timestamp_utc: new Date().toISOString(),
           crypto: cryptoData.markets,
-          macro: macroData.series,
+          macro: { treasury: macroData.treasury, fx: macroData.fx },
           yield_curve: macroData.yield_curve,
         };
         const receipt_sha256 = await sha256Hex(JSON.stringify(payload));
