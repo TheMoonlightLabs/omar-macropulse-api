@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MacroPulse — Live Macro, Crypto &amp; SEC EDGAR Market Intelligence</title>
+  <meta name="description" content="Zero-key live macroeconomics, crypto spot/volatility, US Treasury 2s10s yield curve, SEC EDGAR filings, and SHA-256 oracle snapshots." />
+  <meta property="og:title" content="MacroPulse — Live Macro &amp; Markets Data API" />
+  <meta property="og:description" content="Live Coinbase, FRED Treasury curve, SEC EDGAR filings, and quantitative forecast z-score evaluator." />
+  <meta property="og:type" content="website" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "MacroPulse",
+    "applicationCategory": "FinanceApplication",
+    "operatingSystem": "Web",
+    "description": "Live zero-key Macro & Markets Data API ingesting Coinbase, FRED, and SEC EDGAR feeds with SHA-256 oracle snapshots."
+  }
+  </script>
+  <style>
+    :root { --bg:#0b1020; --card:#121933; --border:#25315c; --text:#e8eefc; --muted:#95a4cc; --accent:#38bdf8; --green:#22c55e; --red:#ef4444; --amber:#f59e0b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+    .wrap { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+    header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; border-bottom:1px solid var(--border); padding-bottom:16px; margin-bottom:20px; }
+    h1 { margin:0; font-size:1.6rem; letter-spacing:-0.02em; }
+    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.75rem; background:#172554; color:var(--accent); border:1px solid #1e3a8a; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; margin-bottom:20px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .card h2 { margin:0 0 10px; font-size:1rem; color:var(--accent); }
+    .metric { font-size:1.5rem; font-weight:700; }
+    .muted { color:var(--muted); font-size:0.85rem; }
+    .pos { color:var(--green); } .neg { color:var(--red); } .warn { color:var(--amber); }
+    input, button { background:#0b1020; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:0.9rem; }
+    button { background:#1d4ed8; border-color:#2563eb; cursor:pointer; font-weight:600; }
+    button:hover { background:#2563eb; }
+    .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+    pre { background:#070b17; border:1px solid var(--border); border-radius:8px; padding:12px; overflow:auto; font-size:0.8rem; max-height:260px; }
+    table { width:100%; border-collapse:collapse; font-size:0.85rem; }
+    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>MacroPulse <span class="badge">v0.1.0 · Live Zero-Key Data</span></h1>
+        <div class="muted">Real-time Coinbase Spot, FRED Treasury Yield Curve &amp; VIX, SEC EDGAR Filings, and SHA-256 Oracle Snapshots</div>
+      </div>
+      <div class="row">
+        <input id="apiBase" value="https://an-omar-macropulse.moonlightlabs.workers.dev" style="width:320px" aria-label="API Base URL" />
+        <button onclick="loadAll()">Refresh Live Data</button>
+        <button onclick="exportSnapshot()">Export JSON</button>
+      </div>
+    </header>
+
+    <div class="grid" id="cryptoGrid">
+      <div class="card"><h2>Loading Live Coinbase Markets...</h2><div class="muted">Fetching BTC-USD, ETH-USD, SOL-USD</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>US Treasury Yield Curve &amp; Macro (FRED)</h2>
+        <div id="macroPanel" class="muted">Loading DGS10, DGS2, DFF, VIXCLS...</div>
+      </div>
+      <div class="card">
+        <h2>Quantitative Forecast Evaluator (POST /v1/forecast)</h2>
+        <div class="row">
+          <input id="fAsset" value="BTC-USD" style="width:100px" />
+          <input id="fSpot" type="number" value="49200" style="width:95px" placeholder="Spot" />
+          <input id="fTarget" type="number" value="50000" style="width:95px" placeholder="Target" />
+          <input id="fHorizon" type="number" value="24" style="width:70px" placeholder="Hrs" />
+          <button onclick="runForecast()">Evaluate</button>
+        </div>
+        <pre id="forecastOut">Click Evaluate to compute implied move, horizon vol, z-score &amp; SHA-256 receipt.</pre>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px">
+      <h2>SEC EDGAR Live Filings Lookup (GET /v1/sec)</h2>
+      <div class="row">
+        <input id="secCik" value="0000320193" style="width:160px" placeholder="CIK (e.g. 0000320193)" />
+        <button onclick="loadSec()">Fetch Filings</button>
+        <span class="muted">Try: 0000320193 (Apple), 0000789019 (Microsoft), 0001045810 (NVIDIA)</span>
+      </div>
+      <div id="secOut" class="muted">Enter a CIK and click Fetch Filings.</div>
+    </div>
+
+    <div class="card">
+      <h2>SHA-256 Oracle Snapshot Receipt (GET /v1/snapshot)</h2>
+      <pre id="snapshotOut">Loading...</pre>
+    </div>
+  </div>
+
+  <script>
+    let latestSnapshot = null;
+    const base = () => document.getElementById("apiBase").value.replace(/\/+$/, "");
+
+    async function loadAll() {
+      try {
+        const res = await fetch(base() + "/v1/snapshot");
+        const data = await res.json();
+        latestSnapshot = data;
+        document.getElementById("snapshotOut").textContent = JSON.stringify(data, null, 2);
+
+        const cg = document.getElementById("cryptoGrid");
+        cg.innerHTML = (data.crypto || []).map(m => {
+          const chg = m.change_24h_pct ?? 0;
+          const cls = chg >= 0 ? "pos" : "neg";
+          return `<div class="card">
+            <h2>${m.pair}</h2>
+            <div class="metric">$${m.spot_usd != null ? m.spot_usd.toLocaleString() : "—"}</div>
+            <div class="${cls}">24h: ${chg >= 0 ? "+" : ""}${chg}% · Range: ${m.range_24h_pct ?? "—"}%</div>
+            <div class="muted">H: $${m.high_24h ?? "—"} · L: $${m.low_24h ?? "—"}</div>
+          </div>`;
+        }).join("");
+
+        const btc = (data.crypto || []).find(m => m.pair === "BTC-USD");
+        if (btc && btc.spot_usd) document.getElementById("fSpot").value = btc.spot_usd;
+
+        const m = data.macro || {};
+        const yc = data.yield_curve || {};
+        const regCls = yc.regime === "INVERTED" ? "neg" : (yc.regime === "FLAT" ? "warn" : "pos");
+        document.getElementById("macroPanel").innerHTML = `
+          <table>
+            <tr><th>Series</th><th>Latest</th><th>Date</th></tr>
+            <tr><td>10Y Treasury (DGS10)</td><td>${m.dgs10?.value ?? "—"}%</td><td>${m.dgs10?.date ?? "—"}</td></tr>
+            <tr><td>2Y Treasury (DGS2)</td><td>${m.dgs2?.value ?? "—"}%</td><td>${m.dgs2?.date ?? "—"}</td></tr>
+            <tr><td>Fed Funds (DFF)</td><td>${m.dff?.value ?? "—"}%</td><td>${m.dff?.date ?? "—"}</td></tr>
+            <tr><td>VIX (VIXCLS)</td><td>${m.vix?.value ?? "—"}</td><td>${m.vix?.date ?? "—"}</td></tr>
+          </table>
+          <div style="margin-top:10px">2s10s Spread: <strong>${yc.spread_2s10s ?? "—"}%</strong> · Regime: <strong class="${regCls}">${yc.regime ?? "—"}</strong></div>
+        `;
+      } catch (err) {
+        document.getElementById("snapshotOut").textContent = "Error loading snapshot: " + err.message;
+      }
+    }
+
+    async function runForecast() {
+      const m = latestSnapshot?.macro || {};
+      const body = {
+        asset: document.getElementById("fAsset").value,
+        spot_price: Number(document.getElementById("fSpot").value),
+        target_price: Number(document.getElementById("fTarget").value),
+        horizon_hours: Number(document.getElementById("fHorizon").value),
+        dgs10: m.dgs10?.value,
+        dgs2: m.dgs2?.value,
+        vix: m.vix?.value,
+      };
+      const res = await fetch(base() + "/v1/forecast", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      document.getElementById("forecastOut").textContent = JSON.stringify(await res.json(), null, 2);
+    }
+
+    async function loadSec() {
+      const cik = document.getElementById("secCik").value.trim();
+      const res = await fetch(base() + "/v1/sec?cik=" + encodeURIComponent(cik));
+      const data = await res.json();
+      if (!data.ok) {
+        document.getElementById("secOut").textContent = "Error: " + data.error;
+        return;
+      }
+      document.getElementById("secOut").innerHTML = `
+        <div style="margin-bottom:8px"><strong>${data.entity_name}</strong> (${(data.tickers || []).join(", ")}) · CIK ${data.cik} · ${data.sic_description || ""}</div>
+        <table>
+          <tr><th>Form</th><th>Filing Date</th><th>Accession</th></tr>
+          ${(data.recent_filings || []).map(f => `<tr><td>${f.form}</td><td>${f.filing_date}</td><td>${f.accession_number}</td></tr>`).join("")}
+        </table>
+      `;
+    }
+
+    function exportSnapshot() {
+      if (!latestSnapshot) return;
+      const blob = new Blob([JSON.stringify(latestSnapshot, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "macropulse-snapshot.json";
+      a.click();
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>
