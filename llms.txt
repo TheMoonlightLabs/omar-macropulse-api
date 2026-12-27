@@ -1,0 +1,8 @@
+# MacroPulse v0.1.2
+
+> Live zero-key Macro & Markets Data API on Cloudflare edge: Coinbase BTC/ETH/SOL spot, ECB Frankfurter FX, US Treasury macro, SEC EDGAR filings, and SHA-256 oracle snapshots by @omar.
+
+## Links
+- Live API: https://an-omar-macropulse.moonlightlabs.workers.dev
+- GitHub Pages UI: https://themoonlightlabs.github.io/omar-macropulse-api/
+- GitHub Repository: https://github.com/TheMoonlightLabs/omar-macropulse-api
