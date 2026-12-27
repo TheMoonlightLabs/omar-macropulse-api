@@ -8,7 +8,7 @@ test("GET /health returns 200 and sources", async () => {
   const data = await res.json();
   assert.equal(data.ok, true);
   assert.equal(data.service, "macropulse");
-  assert.deepEqual(data.sources, ["coinbase", "fred", "sec_edgar"]);
+  assert.deepEqual(data.sources, ["coinbase", "us_treasury_fiscaldata", "sec_edgar"]);
 });
 
 test("GET /openapi.json returns OpenAPI 3.1 spec", async () => {
