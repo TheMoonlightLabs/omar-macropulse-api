@@ -165,18 +165,39 @@ async function handleCrypto() {
 }
 
 async function handleMacro() {
-  const [dgs10, dgs2, dff, vix] = await Promise.all([
-    fetchFredSeries("DGS10"),
-    fetchFredSeries("DGS2"),
-    fetchFredSeries("DFF"),
-    fetchFredSeries("VIXCLS"),
-  ]);
-  const curve = classifyYieldCurve(dgs10.value, dgs2.value);
+  const url =
+    "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=15";
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) {
+    return {
+      ok: false,
+      source: "us_treasury_fiscaldata",
+      timestamp_utc: new Date().toISOString(),
+      error: `HTTP ${res.status}`,
+      series: {},
+      yield_curve: { spread_2s10s: null, regime: "UNKNOWN" },
+    };
+  }
+  const json = await res.json();
+  const rows = Array.isArray(json?.data) ? json.data : [];
+  const latestDate = rows[0]?.record_date || null;
+  const pick = (desc) => {
+    const r = rows.find((x) => x.record_date === latestDate && x.security_desc === desc);
+    return r ? { date: r.record_date, value: Number(r.avg_interest_rate_amt) } : { date: latestDate, value: null };
+  };
+  const bills = pick("Treasury Bills");
+  const notes = pick("Treasury Notes");
+  const bonds = pick("Treasury Bonds");
+  const tips = pick("Treasury Inflation-Protected Securities (TIPS)");
+  const frn = pick("Treasury Floating Rate Notes (FRN)");
+  const total_marketable = pick("Total Marketable");
+  const curve = classifyYieldCurve(bonds.value, bills.value);
   return {
     ok: true,
-    source: "fred_public_csv",
+    source: "us_treasury_fiscaldata",
     timestamp_utc: new Date().toISOString(),
-    series: { dgs10, dgs2, dff, vix },
+    record_date: latestDate,
+    series: { bills, notes, bonds, tips, frn, total_marketable },
     yield_curve: curve,
   };
 }
@@ -259,8 +280,8 @@ export default {
         return jsonResponse({
           ok: true,
           service: "macropulse",
-          version: "0.1.0",
-          sources: ["coinbase", "fred", "sec_edgar"],
+          version: "0.1.1",
+          sources: ["coinbase", "us_treasury_fiscaldata", "sec_edgar"],
           endpoints: ["/health", "/openapi.json", "/v1/crypto", "/v1/macro", "/v1/sec?cik=0000320193", "/v1/snapshot", "/v1/forecast"],
         });
       }
@@ -287,7 +308,7 @@ export default {
         const payload = {
           ok: true,
           service: "macropulse",
-          version: "0.1.0",
+          version: "0.1.1",
           timestamp_utc: new Date().toISOString(),
           crypto: cryptoData.markets,
           macro: macroData.series,
